@@ -240,6 +240,58 @@ r = client.images.create_variation(model="sdxl", image=open("fox.png", "rb"), n=
 - Edits/variations cost about the same as a generation of the same size and steps (ComfyUI runs all
   `steps` regardless of `strength`): SDXL 1024x1024, 25 steps ~17-22 s, `n=2` ~33-38 s on the 3060.
 
+## MCP
+
+The gateway is OpenAI-compatible, so any MCP client can use it through an OpenAI image MCP server.
+The example below uses [`@kennytat/imagegen-mcp`](https://www.npmjs.com/package/@kennytat/imagegen-mcp)
+over stdio. The MCP server runs on the client machine and calls the gateway's `/v1` API.
+
+1. Make sure the gateway is running and that `API_KEYS` in `.env` contains a key you can use.
+2. Set these variables in the environment of the MCP client (or in a shell profile):
+
+   | Variable | Value |
+   |---|---|
+   | `IMAGE_GEN_API_KEY` | One of the keys in `API_KEYS` |
+   | `IMAGE_GEN_BASE_URL` | `http://localhost:8001/v1` on the gateway host, or `https://<hostname>/v1` through the Cloudflare Tunnel |
+
+3. Add this server to your MCP client configuration (for example `.mcp.json`, Claude Desktop, or Cursor):
+
+   ```json
+   {
+     "mcpServers": {
+       "openai-image-gen": {
+         "args": [
+           "-y",
+           "@kennytat/imagegen-mcp",
+           "--models",
+           "sdxl",
+           "qwen-image",
+           "flux-dev",
+           "flux-schnell"
+         ],
+         "command": "npx",
+         "env": {
+           "OPENAI_API_KEY": "${IMAGE_GEN_API_KEY}",
+           "OPENAI_BASE_URL": "${IMAGE_GEN_BASE_URL}"
+         },
+         "type": "stdio"
+       }
+     }
+   }
+   ```
+
+4. Restart the MCP client and confirm that the `openai-image-gen` server is connected.
+
+Notes:
+
+- `--models` limits which gateway models the MCP tools expose. Use only model names that appear in
+  `GET /v1/models` (see [Models](#models)). `sd15` is also served by the gateway and can be added to the list.
+- `OPENAI_BASE_URL` must include `/v1`. The MCP server sends the same Bearer key as the SDK examples.
+- Remote clients cannot reach `localhost`. Use the public tunnel URL from [Cloudflare Tunnel](#cloudflare-tunnel).
+- Requests are subject to the same limits and error codes as direct API calls (see [Errors](#errors) and [Limits](#limits)).
+  A generation can take 10-60 s, so the client's MCP tool timeout should be at least 90 s.
+
+
 ## Errors
 
 All errors use the OpenAI envelope `{"error": {"message", "type", "param", "code"}}`.
